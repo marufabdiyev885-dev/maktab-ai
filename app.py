@@ -301,4 +301,93 @@ elif menu == "👩‍🏫 AI O'qituvchi":
         )
         if audio_data and audio_data.get("bytes"):
             try:
-                audio_bio
+                audio_bio = io.BytesIO(audio_data["bytes"])
+                audio_bio.name = "audio.wav"
+                trans = client.audio.transcriptions.create(
+                    file=audio_bio,
+                    model="whisper-large-v3",
+                    language="uz",
+                )
+                user_say = (trans.text or "").strip()
+                if user_say:
+                    st.session_state.lesson_history.append({"role": "user", "content": user_say})
+                    res_j = client.chat.completions.create(
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": f"Sen {st.session_state.current_mavzu} bo'yicha ustozsan.",
+                            }
+                        ]
+                        + st.session_state.lesson_history[-4:],
+                        model=GROQ_MODEL,
+                    )
+                    st.session_state.lesson_history.append(
+                        {"role": "assistant", "content": res_j.choices[0].message.content}
+                    )
+                    st.rerun()
+            except Exception as e:
+                st.error(f"Ovozni qayta ishlashda xatolik yuz berdi: {e}")
+
+# 📊 JURNAL MONITORINGI
+elif menu == "📊 Jurnal Monitoringi":
+    st.title("📊 eMaktab Monitoring Tizimi")
+    m_input = st.text_input("Monitoring kodi:", type="password")
+    if m_input == MONITORING_KODI:
+        j_fayl = st.file_uploader("eMaktab Excel faylini yuklang", type=["xlsx", "xls", "html"])
+        if j_fayl:
+            try:
+                if j_fayl.name.lower().endswith(("xlsx", "xls")):
+                    df_j = pd.read_excel(j_fayl)
+                else:
+                    df_j = pd.read_html(j_fayl)[0]
+
+                st.success("Fayl tahlil qilinmoqda...")
+                st.dataframe(df_j, use_container_width=True)
+
+                if st.button("📢 Natijalarni Telegramga yuborish"):
+                    resp = requests.post(
+                        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                        json={
+                            "chat_id": GURUH_ID,
+                            "text": f"📊 {MAKTAB_NOMI}: Jurnal hisoboti yuklandi.",
+                        },
+                        timeout=10,
+                    )
+                    if resp.status_code == 200:
+                        st.success("Telegramga yuborildi!")
+                    else:
+                        st.error("Telegramga yuborishda xatolik bo'ldi.")
+            except Exception as e:
+                st.error(f"Faylni o'qib bo'lmadi: {e}")
+    else:
+        st.warning("Ushbu bo'lim faqat ma'muriyat uchun.")
+
+# 📍 GPS DAVOMAT
+elif menu == "📍 GPS Davomat":
+    st.title("📍 Smart GPS Davomat")
+    st.write(f"Bugungi sana: {hozir.strftime('%d.%m.%Y')}")
+
+    with st.spinner("🛰 GPS aniqlanmoqda..."):
+        loc = get_geolocation()
+
+    if loc and isinstance(loc, dict) and "coords" in loc:
+        try:
+            upos = (loc["coords"]["latitude"], loc["coords"]["longitude"])
+            masofa = geodesic(upos, MAKTAB_KOORDINATASI).km
+
+            if masofa <= RUXSAT_ETILGAN_MASOFA:
+                st.success(f"📍 Siz maktab hududidasiz! (Masofa: {round(masofa * 1000)} m)")
+                ism = st.text_input("To'liq ism-sharifingizni kiriting:")
+                if st.button("✅ Kelganimni tasdiqlash"):
+                    if ism.strip():
+                        if davomatni_gsheetsga_yoz(ism.strip(), "KELDI"):
+                            st.balloons()
+                            st.success("Davomat saqlandi!")
+                    else:
+                        st.error("Ismni kiriting!")
+            else:
+                st.error(f"Siz maktab hududida emassiz! (Masofa: {round(masofa * 1000)} m)")
+        except Exception as e:
+            st.error(f"GPS ma'lumotini o'qishda xatolik: {e}")
+    else:
+        st.warning("Iltimos, brauzeringizda lokatsiyaga ruxsat bering.")
