@@ -19,6 +19,7 @@ from streamlit_mic_recorder import mic_recorder
 # --- 1. SEO VA ASOSIY SOZLAMALAR ---
 MAKTAB_NOMI = "1-sonli umumta'lim maktabi"
 DIREKTOR_FIO = "Mahmudov Matyoqub Narzulloyevich"
+GROQ_MODEL = "llama-3.1-8b-instant"
 
 try:
     ASOSIY_PAROL = st.secrets["ASOSIY_PAROL"]
@@ -183,7 +184,7 @@ with st.sidebar:
 # 🤖 AI MULOQOT
 if menu == "🤖 AI Muloqot":
     st.title("🤖 Maktab AI Yordamchisi")
-    st.caption("Savollaringizga AI orqali javob oling (Llama 3.3)")
+    st.caption(f"Savollaringizga AI orqali javob oling ({GROQ_MODEL})")
 
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -203,7 +204,7 @@ if menu == "🤖 AI Muloqot":
                 res = client.chat.completions.create(
                     messages=[{"role": "system", "content": "Sen maktab IT yordamchisisan."}]
                     + st.session_state.messages[-5:],
-                    model="llama-3.3-70b-versatile",
+                    model=GROQ_MODEL,
                 )
                 ans = res.choices[0].message.content
                 st.markdown(ans)
@@ -238,7 +239,7 @@ elif menu == "👩‍🏫 AI O'qituvchi":
                                 "content": f"{st.session_state.current_mavzu} haqida darsni boshla.",
                             },
                         ],
-                        model="llama-3.3-70b-versatile",
+                        model=GROQ_MODEL,
                     )
                     st.session_state.lesson_history.append(
                         {"role": "assistant", "content": res.choices[0].message.content}
@@ -296,7 +297,7 @@ elif menu == "👩‍🏫 AI O'qituvchi":
                             }
                         ]
                         + st.session_state.lesson_history[-4:],
-                        model="llama-3.3-70b-versatile",
+                        model=GROQ_MODEL,
                     )
                     st.session_state.lesson_history.append(
                         {"role": "assistant", "content": res_j.choices[0].message.content}
