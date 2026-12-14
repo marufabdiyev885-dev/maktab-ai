@@ -301,40 +301,4 @@ elif menu == "👩‍🏫 AI O'qituvchi":
         )
         if audio_data and audio_data.get("bytes"):
             try:
-                audio_bio = io.BytesIO(audio_data["bytes"])
-                audio_bio.name = "audio.wav"
-                trans = client.audio.transcriptions.create(
-                    file=audio_bio,
-                    model="whisper-large-v3",
-                    language="uz",
-                )
-                user_say = (trans.text or "").strip()
-                if user_say:
-                    st.session_state.lesson_history.append({"role": "user", "content": user_say})
-                    res_j = client.chat.completions.create(
-                        messages=[
-                            {
-                                "role": "system",
-                                "content": f"Sen {st.session_state.current_mavzu} bo'yicha ustozsan.",
-                            }
-                        ]
-                        + st.session_state.lesson_history[-4:],
-                        model=GROQ_MODEL,
-                    )
-                    st.session_state.lesson_history.append(
-                        {"role": "assistant", "content": res_j.choices[0].message.content}
-                    )
-                    st.rerun()
-            except Exception as e:
-                st.error(f"Ovozni qayta ishlashda xatolik yuz berdi: {e}")
-
-# 📊 JURNAL MONITORINGI
-elif menu == "📊 Jurnal Monitoringi":
-    st.title("📊 eMaktab Monitoring Tizimi")
-    m_input = st.text_input("Monitoring kodi:", type="password")
-    if m_input == MONITORING_KODI:
-        j_fayl = st.file_uploader("eMaktab Excel faylini yuklang", type=["xlsx", "xls", "html"])
-        if j_fayl:
-            try:
-                if j_fayl.name.lower().endswith(("xlsx", "xls")):
-                    df_j = pd.
+                audio_bio
