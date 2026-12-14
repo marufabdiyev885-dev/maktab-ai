@@ -19,7 +19,7 @@ from streamlit_mic_recorder import mic_recorder
 # --- 1. ASOSIY SOZLAMALAR ---
 MAKTAB_NOMI = "1-sonli umumta'lim maktabi"
 DIREKTOR_FIO = "Mahmudov Matyoqub Narzulloyevich"
-ZAXIRA_MODEL = "llama-3.1-8b-instant"
+ZAXIRA_MODEL = "llama-3.3-70b-versatile"
 
 try:
     ASOSIY_PAROL = st.secrets["ASOSIY_PAROL"]
@@ -71,7 +71,17 @@ except Exception as e:
 
 
 @st.cache_data(ttl=3600)
-def get_active_groq_model(api_key: str) -> str:
+def get_active_groq_model(api_key: str, cache_v: int = 2) -> str:
+    excluded_tokens = (
+        "whisper",
+        "tts",
+        "orpheus",
+        "playai",
+        "guard",
+        "safeguard",
+        "prompt-guard",
+        "arabic",
+    )
     try:
         temp_client = Groq(api_key=api_key)
         models = temp_client.models.list()
@@ -83,24 +93,33 @@ def get_active_groq_model(api_key: str) -> str:
         chat_candidates = [
             mid
             for mid in ids
-            if "whisper" not in mid.lower() and "tts" not in mid.lower()
+            if not any(tok in mid.lower() for tok in excluded_tokens)
         ]
         pool = chat_candidates if chat_candidates else ids
 
-        for preferred in [
+        preferred_list = [
             "llama-3.3-70b-versatile",
             "llama-3.1-8b-instant",
+            "llama-4-scout-17b-16e-instruct",
+            "llama-4-maverick-17b-128e-instruct",
+            "qwen/qwen3-32b",
             "gemma2-9b-it",
-        ]:
-            if preferred in pool:
-                return preferred
+        ]
+        for pref in preferred_list:
+            if pref in pool:
+                return pref
+
+        for mid in pool:
+            low = mid.lower()
+            if "llama" in low or "qwen" in low or "gemma" in low or "mistral" in low:
+                return mid
 
         return pool[0]
     except Exception:
         return ZAXIRA_MODEL
 
 
-GROQ_MODEL = get_active_groq_model(GROQ_API_KEY)
+GROQ_MODEL = get_active_groq_model(GROQ_API_KEY, cache_v=2)
 
 
 # --- 4. ROBOT KO'RINISHI VA OVOZ FUNKSIYALARI ---
