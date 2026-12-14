@@ -16,10 +16,10 @@ from streamlit_gsheets import GSheetsConnection
 from streamlit_js_eval import get_geolocation
 from streamlit_mic_recorder import mic_recorder
 
-# --- 1. SEO VA ASOSIY SOZLAMALAR ---
+# --- 1. ASOSIY SOZLAMALAR ---
 MAKTAB_NOMI = "1-sonli umumta'lim maktabi"
 DIREKTOR_FIO = "Mahmudov Matyoqub Narzulloyevich"
-GROQ_MODEL = "llama-3.1-8b-instant"
+ZAXIRA_MODEL = "llama-3.1-8b-instant"
 
 try:
     ASOSIY_PAROL = st.secrets["ASOSIY_PAROL"]
@@ -45,18 +45,6 @@ st.set_page_config(
     },
 )
 
-# Google uchun yashirin kalit so'zlar (SEO)
-st.markdown(
-    f"""
-    <div style="display:none">
-        <h1>{MAKTAB_NOMI} AI Tizimi</h1>
-        <p>Maktab boshqaruv tizimi, o'qituvchilar davomati, GPS nazorat, AI robot o'qituvchi, 
-        maktab reytingi, eMaktab tahlili, {DIREKTOR_FIO}, raqamli maktab.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
 # MAKTAB KOORDINATALARI
 MAKTAB_LAT = 39.4955640
 MAKTAB_LON = 64.7924960
@@ -72,7 +60,7 @@ hozirgi_vaqt = hozir.time()
 try:
     BOT_TOKEN = st.secrets["TELEGRAM_BOT_TOKEN"]
     GURUH_ID = st.secrets["TELEGRAM_GURUH_ID"]
-    GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
+    GROQ_API_KEY = st.secrets["GROQ_API_KEY"].strip()
     client = Groq(api_key=GROQ_API_KEY)
 except Exception as e:
     st.error(
@@ -80,6 +68,40 @@ except Exception as e:
         "Iltimos, Streamlit Cloud Secrets sozlamalarini tekshiring."
     )
     st.stop()
+
+
+@st.cache_data(ttl=3600)
+def get_active_groq_model(api_key: str) -> str:
+    try:
+        temp_client = Groq(api_key=api_key)
+        models = temp_client.models.list()
+        ids = [m.id for m in models.data if getattr(m, "id", None)]
+
+        if not ids:
+            return ZAXIRA_MODEL
+
+        # Ovozli/transkripsiya modellarini chat uchun tanlamaslikka harakat qilamiz
+        chat_candidates = [
+            mid
+            for mid in ids
+            if "whisper" not in mid.lower() and "tts" not in mid.lower()
+        ]
+        pool = chat_candidates if chat_candidates else ids
+
+        for preferred in [
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+            "gemma2-9b-it",
+        ]:
+            if preferred in pool:
+                return preferred
+
+        return pool[0]
+    except Exception:
+        return ZAXIRA_MODEL
+
+
+GROQ_MODEL = get_active_groq_model(GROQ_API_KEY)
 
 
 # --- 4. ROBOT KO'RINISHI VA OVOZ FUNKSIYALARI ---
@@ -169,6 +191,7 @@ with st.sidebar:
     render_robot(size_px=76)
     st.title("Asosiy Menyu")
     st.write(f"👤 **Direktor:**\n{DIREKTOR_FIO}")
+    st.caption(f"🧠 Faol model: `{GROQ_MODEL}`")
     st.divider()
     menu = st.radio(
         "Bo'limni tanlang:",
@@ -264,108 +287,3 @@ elif menu == "👩‍🏫 AI O'qituvchi":
         st.divider()
         for m in st.session_state.lesson_history:
             with st.chat_message(m["role"]):
-                st.write(m["content"])
-
-        if st.session_state.lesson_history and st.session_state.lesson_history[-1]["role"] == "assistant":
-            v_text = st.session_state.lesson_history[-1]["content"][:800]
-            v_file = generate_uz_voice(v_text)
-            if v_file:
-                st.audio(v_file, format="audio/mp3", autoplay=True)
-
-        audio_data = mic_recorder(
-            start_prompt="🎤 Savol berish",
-            stop_prompt="✅ Yuborish",
-            key="robot_mic",
-        )
-        if audio_data and audio_data.get("bytes"):
-            try:
-                audio_bio = io.BytesIO(audio_data["bytes"])
-                audio_bio.name = "audio.wav"
-                trans = client.audio.transcriptions.create(
-                    file=audio_bio,
-                    model="whisper-large-v3",
-                    language="uz",
-                )
-                user_say = (trans.text or "").strip()
-                if user_say:
-                    st.session_state.lesson_history.append({"role": "user", "content": user_say})
-                    res_j = client.chat.completions.create(
-                        messages=[
-                            {
-                                "role": "system",
-                                "content": f"Sen {st.session_state.current_mavzu} bo'yicha ustozsan.",
-                            }
-                        ]
-                        + st.session_state.lesson_history[-4:],
-                        model=GROQ_MODEL,
-                    )
-                    st.session_state.lesson_history.append(
-                        {"role": "assistant", "content": res_j.choices[0].message.content}
-                    )
-                    st.rerun()
-            except Exception as e:
-                st.error(f"Ovozni qayta ishlashda xatolik yuz berdi: {e}")
-
-# 📊 JURNAL MONITORINGI
-elif menu == "📊 Jurnal Monitoringi":
-    st.title("📊 eMaktab Monitoring Tizimi")
-    m_input = st.text_input("Monitoring kodi:", type="password")
-    if m_input == MONITORING_KODI:
-        j_fayl = st.file_uploader("eMaktab Excel faylini yuklang", type=["xlsx", "xls", "html"])
-        if j_fayl:
-            try:
-                if j_fayl.name.lower().endswith(("xlsx", "xls")):
-                    df_j = pd.read_excel(j_fayl)
-                else:
-                    df_j = pd.read_html(j_fayl)[0]
-
-                st.success("Fayl tahlil qilinmoqda...")
-                st.dataframe(df_j, use_container_width=True)
-
-                if st.button("📢 Natijalarni Telegramga yuborish"):
-                    resp = requests.post(
-                        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-                        json={
-                            "chat_id": GURUH_ID,
-                            "text": f"📊 {MAKTAB_NOMI}: Jurnal hisoboti yuklandi.",
-                        },
-                        timeout=10,
-                    )
-                    if resp.status_code == 200:
-                        st.success("Telegramga yuborildi!")
-                    else:
-                        st.error("Telegramga yuborishda xatolik bo'ldi.")
-            except Exception as e:
-                st.error(f"Faylni o'qib bo'lmadi: {e}")
-    else:
-        st.warning("Ushbu bo'lim faqat ma'muriyat uchun.")
-
-# 📍 GPS DAVOMAT
-elif menu == "📍 GPS Davomat":
-    st.title("📍 Smart GPS Davomat")
-    st.write(f"Bugungi sana: {hozir.strftime('%d.%m.%Y')}")
-
-    with st.spinner("🛰 GPS aniqlanmoqda..."):
-        loc = get_geolocation()
-
-    if loc and isinstance(loc, dict) and "coords" in loc:
-        try:
-            upos = (loc["coords"]["latitude"], loc["coords"]["longitude"])
-            masofa = geodesic(upos, MAKTAB_KOORDINATASI).km
-
-            if masofa <= RUXSAT_ETILGAN_MASOFA:
-                st.success(f"📍 Siz maktab hududidasiz! (Masofa: {round(masofa * 1000)} m)")
-                ism = st.text_input("To'liq ism-sharifingizni kiriting:")
-                if st.button("✅ Kelganimni tasdiqlash"):
-                    if ism.strip():
-                        if davomatni_gsheetsga_yoz(ism.strip(), "KELDI"):
-                            st.balloons()
-                            st.success("Davomat saqlandi!")
-                    else:
-                        st.error("Ismni kiriting!")
-            else:
-                st.error(f"Siz maktab hududida emassiz! (Masofa: {round(masofa * 1000)} m)")
-        except Exception as e:
-            st.error(f"GPS ma'lumotini o'qishda xatolik: {e}")
-    else:
-        st.warning("Iltimos, brauzeringizda lokatsiyaga ruxsat bering.")
